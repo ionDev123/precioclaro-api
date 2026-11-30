@@ -1,0 +1,77 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { AuthService, AuthenticatedUser } from '../auth/auth.service';
+import { InviteUserDto } from './user.dto';
+
+@Injectable()
+export class UsersService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auth: AuthService,
+  ) {}
+
+  async list() {
+    return this.prisma.user.findMany({
+      select: { id: true, email: true, role: true, isActive: true, createdAt: true, passwordHash: true },
+      orderBy: [{ role: 'asc' }, { email: 'asc' }],
+    }).then((users) => users.map(({ passwordHash, ...user }) => ({
+      ...user,
+      pendingActivation: !passwordHash,
+    })));
+  }
+
+  async invite(dto: InviteUserDto) {
+    const email = dto.email.trim().toLowerCase();
+    const existing = await this.prisma.user.findUnique({ where: { email } });
+    if (existing) {
+      throw existing.isActive
+        ? new ConflictException('Ya existe una cuenta con este correo.')
+        : new ConflictException('Ya existe una invitación pendiente para este correo.');
+    }
+
+    const user = await this.prisma.user.create({
+      data: { email, role: dto.role, passwordHash: null, isActive: false },
+      select: { id: true, email: true, role: true, isActive: true },
+    });
+    await this.auth.sendPasswordLink(user.id, user.email, 'invite');
+    return { ...user, pendingActivation: true };
+  }
+
+  async resend(userId: number) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, isActive: true, passwordHash: true },
+    });
+    if (!user) throw new NotFoundException('Usuario no encontrado.');
+    await this.auth.sendPasswordLink(user.id, user.email, user.passwordHash ? 'reset' : 'invite');
+    return { ok: true };
+  }
+
+  async setStatus(userId: number, active: boolean, requester: AuthenticatedUser) {
+    const target = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!target) throw new NotFoundException('Usuario no encontrado.');
+    if (target.id === requester.id) throw new BadRequestException('No puedes desactivar tu propia sesión.');
+
+    if (!active && target.role === 'owner') {
+      const ownersActive = await this.prisma.user.count({ where: { role: 'owner', isActive: true } });
+      if (ownersActive <= 1) throw new BadRequestException('Debe existir al menos un propietario activo.');
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.user.update({ where: { id: userId }, data: { isActive: active } }),
+      ...(active ? [] : [this.prisma.session.deleteMany({ where: { userId } })]),
+    ]);
+    return { ok: true };
+  }
+
+  async resetPassword(userId: number) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, isActive: true, passwordHash: true },
+    });
+    if (!user) throw new NotFoundException('Usuario no encontrado.');
+    if (!user.isActive) throw new ForbiddenException('Activa al usuario antes de restablecer su contraseña.');
+    await this.auth.sendPasswordLink(user.id, user.email, 'reset');
+    return { ok: true };
+  }
+}

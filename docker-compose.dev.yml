@@ -1,0 +1,19 @@
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+    networks:
+      - internal
+
+  migrate:
+    profiles: [deployment]
+
+  api:
+    profiles: [deployment]

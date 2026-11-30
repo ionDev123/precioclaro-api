@@ -1,0 +1,148 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model AppState {
+  id          Int      @id @default(1)
+  initialized Boolean  @default(false)
+  revision    Int      @default(0)
+  updatedAt   DateTime @updatedAt
+}
+
+model Product {
+  id                 Int            @id
+  nombre             String         @db.VarChar(240)
+  imagen             String?        @db.Text
+  categoria          String         @db.VarChar(160)
+  precio             Decimal        @db.Decimal(12, 2)
+  costoPromedio      Decimal        @db.Decimal(12, 2)
+  margen             Decimal        @db.Decimal(8, 3)
+  tieneVencimiento   Boolean
+  fechaVencimiento   String?        @db.VarChar(10)
+  diasParaVencer     Int?
+  estado             String         @db.VarChar(16)
+  lote               String         @db.VarChar(100)
+  proveedor          String         @db.VarChar(240)
+  codigoBarras       String         @default("") @db.VarChar(100)
+  stock              Int            @default(0)
+  stockMinimo        Int            @default(0)
+  movimientos        StockMovement[]
+  compras            Purchase[]
+  historialPrecios   PriceHistory[]
+  archivado          ArchivedProduct?
+}
+
+model Supplier {
+  id        Int    @id
+  nombre    String @db.VarChar(240)
+  telefono  String @db.VarChar(80)
+  direccion String @db.VarChar(500)
+  email     String @db.VarChar(254)
+}
+
+model Category {
+  id                 Int    @id
+  nombre             String @unique @db.VarChar(160)
+  descripcion        String @db.VarChar(1000)
+  cantidadProductos  Int    @default(0)
+}
+
+model Purchase {
+  id                 Int      @id
+  productoId         Int
+  producto           Product  @relation(fields: [productoId], references: [id], onDelete: Cascade)
+  numeroLote         String   @db.VarChar(100)
+  fechaCompra        String   @db.VarChar(10)
+  fechaVencimiento   String?  @db.VarChar(10)
+  cantidad           Int      @default(1)
+  costoUnitario      Decimal  @db.Decimal(12, 2)
+  costoTotal         Decimal  @db.Decimal(12, 2)
+  numeroFactura      String   @default("") @db.VarChar(100)
+  proveedor          String   @db.VarChar(240)
+
+  @@index([productoId])
+  @@index([fechaCompra])
+}
+
+model PriceHistory {
+  id                 Int      @id
+  productoId         Int?
+  producto           Product? @relation(fields: [productoId], references: [id], onDelete: SetNull)
+  fecha              String   @db.VarChar(10)
+  precio             Decimal  @db.Decimal(12, 2)
+  margen             Decimal  @db.Decimal(8, 3)
+  proveedor          String   @db.VarChar(240)
+
+  @@index([productoId, fecha])
+}
+
+model ArchivedProduct {
+  productId Int     @id
+  producto  Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+model User {
+  id           Int       @id @default(autoincrement())
+  email        String    @unique @db.VarChar(254)
+  passwordHash String?   @db.VarChar(255)
+  role         String    @default("owner") @db.VarChar(32)
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  sessions     Session[]
+  passwordTokens PasswordToken[]
+}
+
+model Session {
+  tokenHash String   @id @db.VarChar(64)
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
+model PasswordToken {
+  tokenHash String   @id @db.VarChar(64)
+  userId    Int
+  purpose   String   @db.VarChar(16)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId, purpose])
+  @@index([expiresAt])
+}
+
+model StockMovement {
+  id            Int      @id @default(autoincrement())
+  productoId    Int
+  producto      Product  @relation(fields: [productoId], references: [id], onDelete: Cascade)
+  tipo          String   @db.VarChar(16)
+  cantidad      Int
+  stockAnterior Int
+  stockNuevo    Int
+  motivo        String   @db.VarChar(500)
+  usuario       String   @db.VarChar(254)
+  createdAt     DateTime @default(now())
+
+  @@index([productoId, createdAt])
+}
+
+model AuditEvent {
+  id        Int      @id @default(autoincrement())
+  usuario   String   @db.VarChar(254)
+  accion    String   @db.VarChar(80)
+  entidad   String   @db.VarChar(80)
+  entidadId String   @db.VarChar(80)
+  detalle   String   @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([usuario, createdAt])
+}

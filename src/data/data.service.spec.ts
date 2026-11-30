@@ -1,0 +1,112 @@
+import { ConflictException } from '@nestjs/common';
+import { DataService } from './data.service';
+import { DatabaseDto } from './data.dto';
+
+describe('DataService', () => {
+  const emptyData = (): DatabaseDto => ({
+    productos: [],
+    proveedores: [],
+    categorias: [],
+    compras: [],
+    historialPrecios: [],
+    productosArchivados: [],
+  });
+
+  function createPrismaMock(revision = 0) {
+    const transaction = {
+      appState: {
+        findUnique: jest.fn().mockResolvedValue({ id: 1, revision, initialized: true }),
+        upsert: jest.fn().mockResolvedValue({ revision: revision + 1, updatedAt: new Date('2026-01-01T00:00:00.000Z') }),
+      },
+      priceHistory: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn() },
+      purchase: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn() },
+      archivedProduct: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn() },
+      stockMovement: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn() },
+      auditEvent: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn() },
+      product: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn() },
+      supplier: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn() },
+      category: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn() },
+    };
+    for (const model of [transaction.priceHistory, transaction.purchase, transaction.archivedProduct,
+      transaction.stockMovement, transaction.auditEvent, transaction.product, transaction.supplier, transaction.category]) {
+      model.createMany.mockResolvedValue({ count: 0 });
+    }
+    return {
+      transaction,
+      prisma: {
+        $transaction: jest.fn((callback: (tx: typeof transaction) => unknown) => callback(transaction)),
+      },
+    };
+  }
+
+  it('reemplaza todas las colecciones en una transacción e incrementa revision', async () => {
+    const { prisma, transaction } = createPrismaMock();
+    const service = new DataService(prisma as never);
+
+    const result = await service.replace(emptyData(), 0);
+
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(transaction.product.deleteMany).toHaveBeenCalled();
+    expect(transaction.appState.upsert).toHaveBeenCalled();
+    expect(result.revision).toBe(1);
+  });
+
+  it('rechaza una revisión obsoleta sin borrar colecciones', async () => {
+    const { prisma, transaction } = createPrismaMock(8);
+    const service = new DataService(prisma as never);
+
+    await expect(service.replace(emptyData(), 7)).rejects.toBeInstanceOf(ConflictException);
+    expect(transaction.product.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('rechaza relaciones a productos inexistentes antes de abrir transacción', async () => {
+    const { prisma } = createPrismaMock();
+    const service = new DataService(prisma as never);
+    const data = emptyData();
+    data.compras.push({
+      id: 1,
+      productoId: 99,
+      numeroLote: 'LOT-1',
+      fechaCompra: '2026-01-01',
+      fechaVencimiento: null,
+      cantidad: 1,
+      costoUnitario: 1,
+      costoTotal: 1,
+      numeroFactura: 'FAC-001',
+      proveedor: 'Proveedor',
+    });
+
+    await expect(service.replace(data, 0)).rejects.toThrow('producto inexistente');
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('expone importes Decimal como números para el contrato del frontend', async () => {
+    const prisma = {
+      appState: { upsert: jest.fn().mockResolvedValue({ initialized: true, revision: 3 }) },
+      product: { findMany: jest.fn() },
+      supplier: { findMany: jest.fn() },
+      category: { findMany: jest.fn() },
+      purchase: { findMany: jest.fn() },
+      priceHistory: { findMany: jest.fn() },
+      archivedProduct: { findMany: jest.fn() },
+      stockMovement: { findMany: jest.fn() },
+      auditEvent: { findMany: jest.fn() },
+      $transaction: jest.fn().mockResolvedValue([
+        [{ id: 1, nombre: 'Producto', imagen: null, precio: '12.30', costoPromedio: '8.10', margen: '20.000' }],
+        [], [],
+        [{ id: 1, costoUnitario: '8.10' }],
+        [{ id: 1, precio: '12.30', margen: '20.000' }],
+        [],
+        [],
+        [],
+      ]),
+    };
+    const service = new DataService(prisma as never);
+
+    const response = await service.read();
+
+    expect(response.data.productos[0].precio).toBe(12.3);
+    expect(response.data.compras[0].costoUnitario).toBe(8.1);
+    expect(response.data.historialPrecios[0].margen).toBe(20);
+  });
+});
