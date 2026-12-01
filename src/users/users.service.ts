@@ -104,6 +104,41 @@ export class UsersService {
     if (!user) throw new NotFoundException('Usuario no encontrado.');
     if (!user.isActive) throw new ForbiddenException('Activa al usuario antes de restablecer su contraseña.');
     await this.auth.sendPasswordLink(user.id, user.email, 'reset');
+    await this.prisma.auditEvent.create({
+      data: {
+        usuario: 'administrador',
+        accion: 'restablecer_contrasena',
+        entidad: 'usuario',
+        entidadId: String(user.id),
+        detalle: `Enlace de restablecimiento enviado a ${user.email}.`,
+      },
+    });
+    return { ok: true };
+  }
+
+  async cancelInvite(userId: number, requester: AuthenticatedUser) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, isActive: true, passwordHash: true, role: true },
+    });
+    if (!user) throw new NotFoundException('Usuario no encontrado.');
+    if (user.isActive || user.passwordHash) {
+      throw new BadRequestException('Solo puedes cancelar invitaciones pendientes.');
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.passwordToken.deleteMany({ where: { userId } }),
+      this.prisma.user.delete({ where: { id: userId } }),
+      this.prisma.auditEvent.create({
+        data: {
+          usuario: requester.email,
+          accion: 'cancelar_invitacion',
+          entidad: 'usuario',
+          entidadId: String(user.id),
+          detalle: `Invitación cancelada para ${user.email}.`,
+        },
+      }),
+    ]);
     return { ok: true };
   }
 }

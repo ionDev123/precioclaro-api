@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Post, Patch, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Patch, Req, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { OriginGuard } from '../auth/origin.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -46,5 +46,14 @@ export class UsersController {
     @Req() request: AuthenticatedRequest,
   ) {
     return this.users.setStatus(id, dto.active, request.user);
+  }
+
+  @Delete(':id/invite')
+  @UseGuards(OriginGuard)
+  cancelInvite(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.users.cancelInvite(id, request.user);
   }
 }
