@@ -29,6 +29,38 @@ export class MailerService implements OnModuleInit {
   }
 
   async sendAccountLink(to: string, link: string, purpose: 'invite' | 'reset') {
+    const resendApiKey = process.env.RESEND_API_KEY;
+    if (resendApiKey) {
+      const invitation = purpose === 'invite';
+      const subject = invitation ? 'Activa tu cuenta de Precio Claro' : 'Restablece tu contraseña de Precio Claro';
+      const action = invitation ? 'activar tu cuenta y elegir una contraseña' : 'restablecer tu contraseña';
+      try {
+        const response = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${resendApiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            from: process.env.MAIL_FROM,
+            to: [to],
+            subject,
+            text: `Recibimos una solicitud para ${action}. Usa este enlace de un solo uso, válido por ${invitation ? '24 horas' : '1 hora'}:\n\n${link}\n\nSi no solicitaste esta acción, puedes ignorar este mensaje.`,
+            html: `<p>Recibimos una solicitud para ${action}.</p><p><a href="${link}">Continuar en Precio Claro</a></p><p>El enlace es de un solo uso y vence en ${invitation ? '24 horas' : '1 hora'}. Si no solicitaste esta acción, ignora este mensaje.</p>`,
+          }),
+        });
+        if (!response.ok) {
+          const detail = await response.text();
+          this.logger.error(`Resend rechazó el correo: ${response.status} ${detail}`);
+          throw new Error(detail);
+        }
+        return;
+      } catch (error) {
+        this.logger.error('No se pudo entregar el correo mediante Resend.', error instanceof Error ? error.stack : undefined);
+        throw new ServiceUnavailableException('No se pudo enviar el correo. Intenta nuevamente más tarde.');
+      }
+    }
+
     if (!this.transporter) throw new ServiceUnavailableException('El servicio de correo no está configurado.');
     const invitation = purpose === 'invite';
     const subject = invitation ? 'Activa tu cuenta de Precio Claro' : 'Restablece tu contraseña de Precio Claro';

@@ -33,8 +33,13 @@ export class UsersService {
       data: { email, role: dto.role, passwordHash: null, isActive: false },
       select: { id: true, email: true, role: true, isActive: true },
     });
-    await this.auth.sendPasswordLink(user.id, user.email, 'invite');
-    return { ...user, pendingActivation: true };
+    try {
+      await this.auth.sendPasswordLink(user.id, user.email, 'invite');
+      return { ...user, pendingActivation: true, emailDelivery: 'sent' };
+    } catch (error) {
+      await this.prisma.user.delete({ where: { id: user.id } });
+      throw error;
+    }
   }
 
   async resend(userId: number) {
@@ -44,7 +49,7 @@ export class UsersService {
     });
     if (!user) throw new NotFoundException('Usuario no encontrado.');
     await this.auth.sendPasswordLink(user.id, user.email, user.passwordHash ? 'reset' : 'invite');
-    return { ok: true };
+    return { ok: true, emailDelivery: 'sent' };
   }
 
   async setStatus(userId: number, active: boolean, requester: AuthenticatedUser) {
