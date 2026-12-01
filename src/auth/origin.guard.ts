@@ -6,13 +6,22 @@ export class OriginGuard implements CanActivate {
   canActivate(context: ExecutionContext) {
     const request = context.switchToHttp().getRequest<Request>();
     const origin = request.headers.origin;
-    const allowedOrigin = process.env.APP_ORIGIN
+    const appOrigin = process.env.APP_ORIGIN
       ? new URL(process.env.APP_ORIGIN).origin
       : `${request.protocol}://${request.get('host')}`;
 
     let originValue = '';
     try { originValue = origin ? new URL(origin).origin : ''; } catch { originValue = ''; }
-    if (!originValue || originValue !== allowedOrigin) {
+
+    const developmentOrigins = new Set([
+      'http://127.0.0.1:5173',
+      'http://localhost:5173',
+    ]);
+    const allowed = process.env.NODE_ENV === 'production'
+      ? originValue === appOrigin
+      : originValue === appOrigin || developmentOrigins.has(originValue);
+
+    if (!originValue || !allowed) {
       throw new ForbiddenException('Origen de solicitud no permitido.');
     }
     return true;
