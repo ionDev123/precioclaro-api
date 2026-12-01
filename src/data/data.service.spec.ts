@@ -22,10 +22,10 @@ describe('DataService', () => {
       purchase: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn() },
       archivedProduct: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn() },
       stockMovement: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn() },
-      auditEvent: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn() },
+      auditEvent: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn(), create: jest.fn().mockResolvedValue({ id: 1 }) },
       product: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn() },
-      supplier: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn() },
-      category: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn() },
+      supplier: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
+      category: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
     };
     for (const model of [transaction.priceHistory, transaction.purchase, transaction.archivedProduct,
       transaction.stockMovement, transaction.auditEvent, transaction.product, transaction.supplier, transaction.category]) {
@@ -43,10 +43,14 @@ describe('DataService', () => {
     const { prisma, transaction } = createPrismaMock();
     const service = new DataService(prisma as never);
 
-    const result = await service.replace(emptyData(), 0);
+    const result = await service.replace(emptyData(), 0, { id: 1, email: 'owner@example.test', role: 'owner' });
 
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(transaction.product.deleteMany).toHaveBeenCalled();
+    expect(transaction.auditEvent.deleteMany).not.toHaveBeenCalled();
+    expect(transaction.auditEvent.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ usuario: 'owner@example.test', accion: 'actualizar_datos' }),
+    }));
     expect(transaction.appState.upsert).toHaveBeenCalled();
     expect(result.revision).toBe(1);
   });
@@ -55,7 +59,7 @@ describe('DataService', () => {
     const { prisma, transaction } = createPrismaMock(8);
     const service = new DataService(prisma as never);
 
-    await expect(service.replace(emptyData(), 7)).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.replace(emptyData(), 7, { id: 1, email: 'owner@example.test', role: 'owner' })).rejects.toBeInstanceOf(ConflictException);
     expect(transaction.product.deleteMany).not.toHaveBeenCalled();
   });
 
@@ -76,8 +80,20 @@ describe('DataService', () => {
       proveedor: 'Proveedor',
     });
 
-    await expect(service.replace(data, 0)).rejects.toThrow('producto inexistente');
+    await expect(service.replace(data, 0, { id: 1, email: 'owner@example.test', role: 'owner' })).rejects.toThrow('producto inexistente');
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('impide que Personal cambie proveedores o categorías', async () => {
+    const { prisma, transaction } = createPrismaMock();
+    transaction.category.findMany.mockResolvedValue([{ id: 1, nombre: 'Alimentos', descripcion: '', cantidadProductos: 0 }]);
+    const service = new DataService(prisma as never);
+    const data = emptyData();
+    data.categorias.push({ id: 1, nombre: 'Otra categoría', descripcion: '', cantidadProductos: 0 });
+
+    await expect(service.replace(data, 0, { id: 2, email: 'staff@example.test', role: 'staff' }))
+      .rejects.toThrow('Personal no puede modificar proveedores ni categorías');
+    expect(transaction.product.deleteMany).not.toHaveBeenCalled();
   });
 
   it('expone importes Decimal como números para el contrato del frontend', async () => {

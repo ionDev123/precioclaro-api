@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
@@ -7,6 +8,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { DatabaseDto } from './data.dto';
+import { AuthenticatedUser } from '../auth/auth.service';
 
 @Injectable()
 export class DataService {
@@ -74,7 +76,7 @@ export class DataService {
     throw new HttpException('Se requiere la revisión de datos en If-Match.', HttpStatus.PRECONDITION_REQUIRED);
   }
 
-  async replace(data: DatabaseDto, expectedRevision: number) {
+  async replace(data: DatabaseDto, expectedRevision: number, requester: AuthenticatedUser) {
     this.validateRelations(data);
     try {
       const state = await this.prisma.$transaction(async (transaction) => {
@@ -87,11 +89,28 @@ export class DataService {
           });
         }
 
+        if (requester.role === 'staff') {
+          const [currentSuppliers, currentCategories] = await Promise.all([
+            transaction.supplier.findMany({ orderBy: { id: 'asc' } }),
+            transaction.category.findMany({ orderBy: { id: 'asc' } }),
+          ]);
+          const suppliersUnchanged = JSON.stringify(data.proveedores
+            .map(({ id, nombre, telefono, direccion, email }) => ({ id, nombre, telefono, direccion, email }))
+            .sort((left, right) => left.id - right.id))
+            === JSON.stringify(currentSuppliers.sort((left, right) => left.id - right.id));
+          const categoriesUnchanged = JSON.stringify(data.categorias
+            .map(({ id, nombre, descripcion, cantidadProductos }) => ({ id, nombre, descripcion, cantidadProductos }))
+            .sort((left, right) => left.id - right.id))
+            === JSON.stringify(currentCategories.sort((left, right) => left.id - right.id));
+          if (!suppliersUnchanged || !categoriesUnchanged) {
+            throw new ForbiddenException('El rol Personal no puede modificar proveedores ni categorías.');
+          }
+        }
+
         await transaction.priceHistory.deleteMany();
         await transaction.purchase.deleteMany();
         await transaction.archivedProduct.deleteMany();
         await transaction.stockMovement.deleteMany();
-        await transaction.auditEvent.deleteMany();
         await transaction.product.deleteMany();
         await transaction.supplier.deleteMany();
         await transaction.category.deleteMany();
@@ -132,19 +151,15 @@ export class DataService {
             })),
           });
         }
-        if (data.auditEventos?.length) {
-          await transaction.auditEvent.createMany({
-            data: data.auditEventos.map((item) => ({
-              id: item.id,
-              usuario: item.usuario,
-              accion: item.accion,
-              entidad: item.entidad,
-              entidadId: item.entidadId,
-              detalle: item.detalle,
-              createdAt: new Date(item.fecha),
-            })),
-          });
-        }
+        await transaction.auditEvent.create({
+          data: {
+            usuario: requester.email,
+            accion: current?.initialized ? 'actualizar_datos' : 'inicializar_datos',
+            entidad: 'inventario',
+            entidadId: 'general',
+            detalle: `${data.productos.length} productos, ${data.compras.length} compras, ${data.proveedores.length} proveedores y ${data.categorias.length} categorías guardados.`,
+          },
+        });
 
         return transaction.appState.upsert({
           where: { id: 1 },
