@@ -1,8 +1,8 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseIntPipe, Post, Patch, Query, Req, UseGuards } from '@nestjs/common';
 import { OriginGuard } from '../auth/origin.guard';
 import { AuthenticatedRequest, SessionGuard } from '../auth/session.guard';
 import { InventoryService } from './inventory.service';
-import { StockMovementDto, CreateProductDto } from './inventory.dto';
+import { StockMovementDto, CreateProductDto, ProductPromotionDto } from './inventory.dto';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { PurchaseDto } from './purchase.dto';
@@ -66,5 +66,16 @@ export class InventoryController {
     @Req() request: AuthenticatedRequest,
   ) {
     return this.inventory.setProductArchived(id, false, request.user);
+  }
+
+  @Patch('products/:id/promotion')
+  @UseGuards(OriginGuard, RolesGuard)
+  @Roles('owner', 'manager')
+  setProductPromotion(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ProductPromotionDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.inventory.setProductPromotion(id, dto, request.user);
   }
 }

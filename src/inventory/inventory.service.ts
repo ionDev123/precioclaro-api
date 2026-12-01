@@ -63,7 +63,11 @@ export class InventoryService {
 
       const stockAnterior = product.stock;
       const stockNuevo = stockAnterior + dto.cantidad;
-      const precio = dto.costoUnitario * (1 + Number(product.margen) / 100);
+      const precio = dto.nuevoPrecioVenta ?? product.precio;
+
+      const margenCalculado = Number(precio) > 0
+        ? ((Number(precio) - dto.costoUnitario) / Number(precio)) * 100
+        : 0;
 
       await transaction.product.update({
         where: { id: dto.productoId },
@@ -71,6 +75,7 @@ export class InventoryService {
           stock: stockNuevo,
           costoPromedio: dto.costoUnitario,
           precio,
+          margen: margenCalculado,
           tieneVencimiento: false,
           fechaVencimiento: null,
           diasParaVencer: null,
@@ -145,6 +150,9 @@ export class InventoryService {
           imagen: dto.imagen ?? null,
           categoria: dto.categoria,
           precio: dto.precio,
+          precioPromocional: dto.precioPromocional ?? null,
+          fechaInicioPromocion: dto.fechaInicioPromocion ?? null,
+          fechaFinPromocion: dto.fechaFinPromocion ?? null,
           costoPromedio: dto.costoPromedio,
           margen: dto.margen,
           tieneVencimiento: dto.tieneVencimiento ?? false,
@@ -187,6 +195,9 @@ export class InventoryService {
           imagen: dto.imagen ?? null,
           categoria: dto.categoria,
           precio: dto.precio,
+          precioPromocional: dto.precioPromocional ?? null,
+          fechaInicioPromocion: dto.fechaInicioPromocion ?? null,
+          fechaFinPromocion: dto.fechaFinPromocion ?? null,
           costoPromedio: dto.costoPromedio,
           margen: dto.margen,
           tieneVencimiento: dto.tieneVencimiento ?? false,
@@ -241,6 +252,43 @@ export class InventoryService {
         },
       });
       return { productId: id, archived };
+    }, { isolationLevel: 'Serializable' });
+  }
+
+  async setProductPromotion(id: number, dto: { precioPromocional?: number | null; fechaInicioPromocion?: string | null; fechaFinPromocion?: string | null }, requester: AuthenticatedUser) {
+    return this.prisma.$transaction(async (transaction) => {
+      const product = await transaction.product.findUnique({ where: { id } });
+      if (!product) throw new NotFoundException('Producto no encontrado.');
+      if (dto.precioPromocional != null && dto.precioPromocional >= Number(product.precio)) {
+        throw new BadRequestException('El precio promocional debe ser menor que el precio normal.');
+      }
+      if (dto.fechaInicioPromocion && dto.fechaFinPromocion && dto.fechaFinPromocion < dto.fechaInicioPromocion) {
+        throw new BadRequestException('La fecha final debe ser posterior a la fecha inicial.');
+      }
+      const result = await transaction.product.update({
+        where: { id },
+        data: {
+          precioPromocional: dto.precioPromocional ?? null,
+          fechaInicioPromocion: dto.fechaInicioPromocion ?? null,
+          fechaFinPromocion: dto.fechaFinPromocion ?? null,
+        },
+      });
+      await transaction.auditEvent.create({
+        data: {
+          usuario: requester.email,
+          accion: dto.precioPromocional != null ? 'aplicar_promocion' : 'retirar_promocion',
+          entidad: 'producto',
+          entidadId: String(id),
+          detalle: dto.precioPromocional != null
+            ? `Promoción fija aplicada a ${product.nombre}: Bs. ${dto.precioPromocional.toFixed(2)}.`
+            : `Promoción retirada de ${product.nombre}.`,
+        },
+      });
+      return {
+        ...result,
+        precio: Number(result.precio),
+        precioPromocional: result.precioPromocional != null ? Number(result.precioPromocional) : null,
+      };
     }, { isolationLevel: 'Serializable' });
   }
 }

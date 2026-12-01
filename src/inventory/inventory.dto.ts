@@ -1,4 +1,4 @@
-import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 
 export class StockMovementDto {
   @IsInt() @Min(1) productoId!: number;
@@ -22,6 +22,15 @@ export class CreateProductDto {
 
   @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(0)
   precio!: number;
+
+  @IsOptional() @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(0)
+  precioPromocional?: number | null;
+
+  @IsOptional() @IsDateString({ strict: true })
+  fechaInicioPromocion?: string | null;
+
+  @IsOptional() @IsDateString({ strict: true })
+  fechaFinPromocion?: string | null;
 
   @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(0)
   costoPromedio!: number;
@@ -55,4 +64,15 @@ export class CreateProductDto {
 
   @IsOptional() @IsIn(['verde', 'amarillo', 'rojo'])
   estado?: 'verde' | 'amarillo' | 'rojo';
+}
+
+export class ProductPromotionDto {
+  @IsOptional() @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(0.01)
+  precioPromocional?: number | null;
+
+  @IsOptional() @IsDateString({ strict: true })
+  fechaInicioPromocion?: string | null;
+
+  @IsOptional() @IsDateString({ strict: true })
+  fechaFinPromocion?: string | null;
 }

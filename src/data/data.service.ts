@@ -35,9 +35,10 @@ export class DataService {
       initialized: state.initialized,
       revision: state.revision,
       data: {
-        productos: productos.map(({ imagen, precio, costoPromedio, margen, ...product }) => ({
+        productos: productos.map(({ imagen, precio, precioPromocional, costoPromedio, margen, ...product }) => ({
           ...product,
           precio: Number(precio),
+          precioPromocional: precioPromocional != null ? Number(precioPromocional) : null,
           costoPromedio: Number(costoPromedio),
           margen: Number(margen),
           tieneVencimiento: false,

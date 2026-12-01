@@ -20,6 +20,9 @@ model Product {
   imagen             String?        @db.Text
   categoria          String         @db.VarChar(160)
   precio             Decimal        @db.Decimal(12, 2)
+  precioPromocional  Decimal?       @db.Decimal(12, 2)
+  fechaInicioPromocion String?      @db.VarChar(10)
+  fechaFinPromocion  String?        @db.VarChar(10)
   costoPromedio      Decimal        @db.Decimal(12, 2)
   margen             Decimal        @db.Decimal(8, 3)
   tieneVencimiento   Boolean

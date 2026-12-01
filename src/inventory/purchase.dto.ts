@@ -9,4 +9,7 @@ export class PurchaseDto {
   @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(0.01) costoUnitario!: number;
   @IsOptional() @IsString() @MaxLength(100) numeroFactura?: string;
   @IsString() @MaxLength(240) proveedor!: string;
+
+  @IsOptional() @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(0.01)
+  nuevoPrecioVenta?: number;
 }

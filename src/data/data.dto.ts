@@ -22,6 +22,9 @@ export class ProductDto {
   @IsOptional() @IsString() @MaxLength(8_000_000) imagen?: string | null;
   @IsString() @MaxLength(160) categoria!: string;
   @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(0) precio!: number;
+  @IsOptional() @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(0) precioPromocional?: number | null;
+  @IsOptional() @IsDateString({ strict: true }) fechaInicioPromocion?: string | null;
+  @IsOptional() @IsDateString({ strict: true }) fechaFinPromocion?: string | null;
   @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(0) costoPromedio!: number;
   @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(0) @Max(100_000) margen!: number;
   @IsInt() @Min(0) @Max(1_000_000) stock!: number;
