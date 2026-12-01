@@ -8,7 +8,7 @@ import { CatalogService } from './catalog.service';
 
 @Controller()
 @UseGuards(SessionGuard, RolesGuard)
-@Roles('owner')
+@Roles('owner', 'manager')
 export class CatalogController {
   constructor(private readonly catalog: CatalogService) {}
 

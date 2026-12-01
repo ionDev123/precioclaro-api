@@ -1,9 +1,12 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
-import { AuthenticatedRequest, SessionGuard } from '../auth/session.guard';
+import { SessionGuard } from '../auth/session.guard';
 import { AuditService } from './audit.service';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
 
 @Controller('audit')
-@UseGuards(SessionGuard)
+@UseGuards(SessionGuard, RolesGuard)
+@Roles('owner', 'manager')
 export class AuditController {
   constructor(private readonly audit: AuditService) {}
 

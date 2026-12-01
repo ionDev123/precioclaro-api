@@ -10,6 +10,8 @@ import { OriginGuard } from '../auth/origin.guard';
 import { SessionGuard } from '../auth/session.guard';
 import { DatabaseDto } from './data.dto';
 import { DataService } from './data.service';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
 
 @Controller('data')
 @UseGuards(SessionGuard)
@@ -22,7 +24,8 @@ export class DataController {
   }
 
   @Put()
-  @UseGuards(OriginGuard)
+  @UseGuards(OriginGuard, RolesGuard)
+  @Roles('owner')
   async replace(
     @Body() data: DatabaseDto,
     @Headers('if-match') ifMatch?: string,

@@ -7,7 +7,7 @@ export class InviteUserDto {
   email!: string;
 
   @IsString()
-  @IsIn(['owner', 'staff'])
+  @IsIn(['owner', 'manager', 'staff'])
   role!: UserRole;
 }
 
