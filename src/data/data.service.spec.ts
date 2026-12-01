@@ -18,12 +18,12 @@ describe('DataService', () => {
         findUnique: jest.fn().mockResolvedValue({ id: 1, revision, initialized: true }),
         upsert: jest.fn().mockResolvedValue({ revision: revision + 1, updatedAt: new Date('2026-01-01T00:00:00.000Z') }),
       },
-      priceHistory: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn() },
-      purchase: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn() },
-      archivedProduct: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn() },
-      stockMovement: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn() },
+      priceHistory: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
+      purchase: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
+      archivedProduct: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
+      stockMovement: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
       auditEvent: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn(), create: jest.fn().mockResolvedValue({ id: 1 }) },
-      product: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn() },
+      product: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
       supplier: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
       category: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
     };
@@ -42,15 +42,37 @@ describe('DataService', () => {
   it('reemplaza todas las colecciones en una transacción e incrementa revision', async () => {
     const { prisma, transaction } = createPrismaMock();
     const service = new DataService(prisma as never);
+    const data = emptyData();
+    data.productos.push({
+      id: 1,
+      nombre: 'Arroz',
+      categoria: 'Abarrotes',
+      precio: 12,
+      costoPromedio: 10,
+      margen: 20,
+      stock: 5,
+      stockMinimo: 2,
+      tieneVencimiento: false,
+      fechaVencimiento: null,
+      diasParaVencer: null,
+      estado: 'verde',
+      lote: 'LOTE-1',
+      proveedor: 'Proveedor',
+      codigoBarras: '123',
+    });
 
-    const result = await service.replace(emptyData(), 0, { id: 1, email: 'owner@example.test', role: 'owner' });
+    const result = await service.replace(data, 0, { id: 1, email: 'owner@example.test', role: 'owner' });
 
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(transaction.product.deleteMany).toHaveBeenCalled();
     expect(transaction.auditEvent.deleteMany).not.toHaveBeenCalled();
-    expect(transaction.auditEvent.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ usuario: 'owner@example.test', accion: 'actualizar_datos' }),
-    }));
+      expect(transaction.auditEvent.createMany).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.arrayContaining([expect.objectContaining({
+          usuario: 'owner@example.test',
+          accion: 'crear_producto',
+          detalle: expect.stringContaining('Arroz'),
+        })]),
+      }));
     expect(transaction.appState.upsert).toHaveBeenCalled();
     expect(result.revision).toBe(1);
   });

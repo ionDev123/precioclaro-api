@@ -63,12 +63,6 @@ export class InventoryService {
 
       const stockAnterior = product.stock;
       const stockNuevo = stockAnterior + dto.cantidad;
-      const diasParaVencer = dto.fechaVencimiento
-        ? Math.ceil((new Date(`${dto.fechaVencimiento}T00:00:00`).getTime() - Date.now()) / 86400000)
-        : null;
-      const estado = diasParaVencer === null || diasParaVencer > 10
-        ? 'verde'
-        : diasParaVencer <= 3 ? 'rojo' : 'amarillo';
       const precio = dto.costoUnitario * (1 + Number(product.margen) / 100);
 
       await transaction.product.update({
@@ -77,9 +71,10 @@ export class InventoryService {
           stock: stockNuevo,
           costoPromedio: dto.costoUnitario,
           precio,
-          fechaVencimiento: dto.fechaVencimiento ?? product.fechaVencimiento,
-          diasParaVencer: dto.fechaVencimiento ? diasParaVencer : product.diasParaVencer,
-          estado: dto.fechaVencimiento ? estado : product.estado,
+          tieneVencimiento: false,
+          fechaVencimiento: null,
+          diasParaVencer: null,
+          estado: stockNuevo <= product.stockMinimo ? 'rojo' : 'verde',
           proveedor: dto.proveedor,
         },
       });
@@ -91,7 +86,7 @@ export class InventoryService {
           productoId: dto.productoId,
           numeroLote: dto.numeroLote,
           fechaCompra: dto.fechaCompra,
-          fechaVencimiento: dto.fechaVencimiento ?? null,
+          fechaVencimiento: null,
           cantidad: dto.cantidad,
           costoUnitario: dto.costoUnitario,
           costoTotal,

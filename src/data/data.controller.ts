@@ -26,7 +26,7 @@ export class DataController {
 
   @Put()
   @UseGuards(OriginGuard, RolesGuard)
-  @Roles('owner', 'manager', 'staff')
+  @Roles('owner')
   async replace(
     @Body() data: DatabaseDto,
     @Req() request: AuthenticatedRequest,
