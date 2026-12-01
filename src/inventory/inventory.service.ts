@@ -134,8 +134,13 @@ export class InventoryService {
 
   async createProduct(dto: CreateProductDto, requester: AuthenticatedUser) {
     return this.prisma.$transaction(async (transaction) => {
+      const last = await transaction.product.findFirst({
+        orderBy: { id: 'desc' },
+        select: { id: true },
+      });
       const product = await transaction.product.create({
         data: {
+          id: (last?.id ?? 0) + 1,
           nombre: dto.nombre.trim(),
           imagen: dto.imagen ?? null,
           categoria: dto.categoria,
