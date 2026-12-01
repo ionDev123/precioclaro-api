@@ -109,6 +109,15 @@ export class AuthService implements OnModuleInit {
           expiresAt,
         },
       }),
+      this.prisma.auditEvent.create({
+        data: {
+          usuario: user.email,
+          accion: 'iniciar_sesion',
+          entidad: 'sesion',
+          entidadId: String(user.id),
+          detalle: 'Inicio de sesión exitoso.',
+        },
+      }),
     ]);
     return {
       token: rawToken,
@@ -130,7 +139,25 @@ export class AuthService implements OnModuleInit {
 
   async logout(cookieHeader?: string) {
     const token = this.readCookie(cookieHeader, cookieName);
-    if (token) await this.prisma.session.deleteMany({ where: { tokenHash: this.digest(token) } });
+    if (!token) return;
+
+    const session = await this.prisma.session.findUnique({
+      where: { tokenHash: this.digest(token) },
+      include: { user: { select: { id: true, email: true, role: true } } },
+    });
+    await this.prisma.session.deleteMany({ where: { tokenHash: this.digest(token) } });
+
+    if (session?.user) {
+      await this.prisma.auditEvent.create({
+        data: {
+          usuario: session.user.email,
+          accion: 'cerrar_sesion',
+          entidad: 'sesion',
+          entidadId: String(session.user.id),
+          detalle: 'Cierre de sesión.',
+        },
+      });
+    }
   }
 
   async sendPasswordLink(userId: number, email: string, purpose: 'invite' | 'reset') {

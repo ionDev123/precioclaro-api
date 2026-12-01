@@ -35,6 +35,15 @@ export class UsersService {
     });
     try {
       await this.auth.sendPasswordLink(user.id, user.email, 'invite');
+      await this.prisma.auditEvent.create({
+        data: {
+          usuario: 'administrador',
+          accion: 'invitar_usuario',
+          entidad: 'usuario',
+          entidadId: String(user.id),
+          detalle: `Invitación enviada a ${user.email}.`,
+        },
+      });
       return { ...user, pendingActivation: true, emailDelivery: 'sent' };
     } catch (error) {
       await this.prisma.user.delete({ where: { id: user.id } });
@@ -49,6 +58,15 @@ export class UsersService {
     });
     if (!user) throw new NotFoundException('Usuario no encontrado.');
     await this.auth.sendPasswordLink(user.id, user.email, user.passwordHash ? 'reset' : 'invite');
+    await this.prisma.auditEvent.create({
+      data: {
+        usuario: 'administrador',
+        accion: user.passwordHash ? 'reenviar_restablecimiento' : 'reenviar_invitacion',
+        entidad: 'usuario',
+        entidadId: String(user.id),
+        detalle: `Correo enviado a ${user.email}.`,
+      },
+    });
     return { ok: true, emailDelivery: 'sent' };
   }
 
@@ -65,6 +83,15 @@ export class UsersService {
     await this.prisma.$transaction([
       this.prisma.user.update({ where: { id: userId }, data: { isActive: active } }),
       ...(active ? [] : [this.prisma.session.deleteMany({ where: { userId } })]),
+      this.prisma.auditEvent.create({
+        data: {
+          usuario: requester.email,
+          accion: active ? 'activar_usuario' : 'desactivar_usuario',
+          entidad: 'usuario',
+          entidadId: String(target.id),
+          detalle: `${active ? 'Activada' : 'Desactivada'} la cuenta ${target.email}.`,
+        },
+      }),
     ]);
     return { ok: true };
   }
