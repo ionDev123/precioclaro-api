@@ -20,22 +20,22 @@ export class UsersController {
 
   @Post('invite')
   @UseGuards(OriginGuard)
-  invite(@Body() dto: InviteUserDto) {
-    return this.users.invite(dto);
+  invite(@Body() dto: InviteUserDto, @Req() request: AuthenticatedRequest) {
+    return this.users.invite(dto, request.user);
   }
 
   @Post(':id/resend')
   @Throttle({ default: { limit: 3, ttl: 15 * 60 * 1000 } })
   @UseGuards(OriginGuard)
-  resend(@Param('id', ParseIntPipe) id: number) {
-    return this.users.resend(id);
+  resend(@Param('id', ParseIntPipe) id: number, @Req() request: AuthenticatedRequest) {
+    return this.users.resend(id, request.user);
   }
 
   @Post(':id/reset-password')
   @Throttle({ default: { limit: 3, ttl: 15 * 60 * 1000 } })
   @UseGuards(OriginGuard)
-  resetPassword(@Param('id', ParseIntPipe) id: number) {
-    return this.users.resetPassword(id);
+  resetPassword(@Param('id', ParseIntPipe) id: number, @Req() request: AuthenticatedRequest) {
+    return this.users.resetPassword(id, request.user);
   }
 
   @Patch(':id/status')

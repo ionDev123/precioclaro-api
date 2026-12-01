@@ -20,7 +20,7 @@ export class UsersService {
     })));
   }
 
-  async invite(dto: InviteUserDto) {
+  async invite(dto: InviteUserDto, requester: AuthenticatedUser) {
     const email = dto.email.trim().toLowerCase();
     const existing = await this.prisma.user.findUnique({ where: { email } });
     if (existing) {
@@ -37,7 +37,7 @@ export class UsersService {
       await this.auth.sendPasswordLink(user.id, user.email, 'invite');
       await this.prisma.auditEvent.create({
         data: {
-          usuario: 'administrador',
+          usuario: requester.email,
           accion: 'invitar_usuario',
           entidad: 'usuario',
           entidadId: String(user.id),
@@ -51,7 +51,7 @@ export class UsersService {
     }
   }
 
-  async resend(userId: number) {
+  async resend(userId: number, requester: AuthenticatedUser) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { id: true, email: true, isActive: true, passwordHash: true },
@@ -60,7 +60,7 @@ export class UsersService {
     await this.auth.sendPasswordLink(user.id, user.email, user.passwordHash ? 'reset' : 'invite');
     await this.prisma.auditEvent.create({
       data: {
-        usuario: 'administrador',
+        usuario: requester.email,
         accion: user.passwordHash ? 'reenviar_restablecimiento' : 'reenviar_invitacion',
         entidad: 'usuario',
         entidadId: String(user.id),
@@ -96,7 +96,7 @@ export class UsersService {
     return { ok: true };
   }
 
-  async resetPassword(userId: number) {
+  async resetPassword(userId: number, requester: AuthenticatedUser) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { id: true, email: true, isActive: true, passwordHash: true },
@@ -106,7 +106,7 @@ export class UsersService {
     await this.auth.sendPasswordLink(user.id, user.email, 'reset');
     await this.prisma.auditEvent.create({
       data: {
-        usuario: 'administrador',
+        usuario: requester.email,
         accion: 'restablecer_contrasena',
         entidad: 'usuario',
         entidadId: String(user.id),

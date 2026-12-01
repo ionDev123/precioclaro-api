@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthenticatedUser } from '../auth/auth.service';
-import { StockMovementDto } from './inventory.dto';
+import { StockMovementDto, CreateProductDto } from './inventory.dto';
 import { PurchaseDto } from './purchase.dto';
 
 @Injectable()
@@ -130,5 +130,112 @@ export class InventoryService {
 
       return { purchase, stock: stockNuevo, precio };
     });
+  }
+
+  async createProduct(dto: CreateProductDto, requester: AuthenticatedUser) {
+    return this.prisma.$transaction(async (transaction) => {
+      const product = await transaction.product.create({
+        data: {
+          nombre: dto.nombre.trim(),
+          imagen: dto.imagen ?? null,
+          categoria: dto.categoria,
+          precio: dto.precio,
+          costoPromedio: dto.costoPromedio,
+          margen: dto.margen,
+          tieneVencimiento: dto.tieneVencimiento ?? false,
+          fechaVencimiento: dto.fechaVencimiento ?? null,
+          diasParaVencer: dto.diasParaVencer ?? null,
+          estado: dto.estado ?? (dto.stock <= dto.stockMinimo ? 'rojo' : 'verde'),
+          lote: dto.lote,
+          proveedor: dto.proveedor,
+          codigoBarras: dto.codigoBarras,
+          stock: dto.stock,
+          stockMinimo: dto.stockMinimo,
+        },
+      });
+      await transaction.auditEvent.create({
+        data: {
+          usuario: requester.email,
+          accion: 'crear_producto',
+          entidad: 'producto',
+          entidadId: String(product.id),
+          detalle: `Creó ${product.nombre}; stock ${product.stock}, costo Bs. ${dto.costoPromedio.toFixed(2)}, precio Bs. ${dto.precio.toFixed(2)}.`,
+        },
+      });
+      return {
+        ...product,
+        precio: Number(product.precio),
+        costoPromedio: Number(product.costoPromedio),
+        margen: Number(product.margen),
+      };
+    }, { isolationLevel: 'Serializable' });
+  }
+
+  async updateProduct(id: number, dto: CreateProductDto, requester: AuthenticatedUser) {
+    return this.prisma.$transaction(async (transaction) => {
+      const previous = await transaction.product.findUnique({ where: { id } });
+      if (!previous) throw new NotFoundException('Producto no encontrado.');
+      const product = await transaction.product.update({
+        where: { id },
+        data: {
+          nombre: dto.nombre.trim(),
+          imagen: dto.imagen ?? null,
+          categoria: dto.categoria,
+          precio: dto.precio,
+          costoPromedio: dto.costoPromedio,
+          margen: dto.margen,
+          tieneVencimiento: dto.tieneVencimiento ?? false,
+          fechaVencimiento: dto.fechaVencimiento ?? null,
+          diasParaVencer: dto.diasParaVencer ?? null,
+          estado: dto.estado ?? (dto.stock <= dto.stockMinimo ? 'rojo' : 'verde'),
+          lote: dto.lote,
+          proveedor: dto.proveedor,
+          codigoBarras: dto.codigoBarras,
+          stock: dto.stock,
+          stockMinimo: dto.stockMinimo,
+        },
+      });
+      await transaction.auditEvent.create({
+        data: {
+          usuario: requester.email,
+          accion: 'actualizar_producto',
+          entidad: 'producto',
+          entidadId: String(product.id),
+          detalle: `Actualizó ${product.nombre}; stock ${previous.stock} → ${product.stock}, costo o precio actualizado.`,
+        },
+      });
+      return {
+        ...product,
+        precio: Number(product.precio),
+        costoPromedio: Number(product.costoPromedio),
+        margen: Number(product.margen),
+      };
+    }, { isolationLevel: 'Serializable' });
+  }
+
+  async setProductArchived(id: number, archived: boolean, requester: AuthenticatedUser) {
+    return this.prisma.$transaction(async (transaction) => {
+      const product = await transaction.product.findUnique({ where: { id } });
+      if (!product) throw new NotFoundException('Producto no encontrado.');
+      if (archived) {
+        await transaction.archivedProduct.upsert({
+          where: { productId: id },
+          create: { productId: id },
+          update: {},
+        });
+      } else {
+        await transaction.archivedProduct.deleteMany({ where: { productId: id } });
+      }
+      await transaction.auditEvent.create({
+        data: {
+          usuario: requester.email,
+          accion: archived ? 'archivar_producto' : 'restaurar_producto',
+          entidad: 'producto',
+          entidadId: String(id),
+          detalle: `${product.nombre} fue ${archived ? 'archivado' : 'restaurado'} por ${requester.email}.`,
+        },
+      });
+      return { productId: id, archived };
+    }, { isolationLevel: 'Serializable' });
   }
 }

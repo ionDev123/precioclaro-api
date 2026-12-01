@@ -2,7 +2,9 @@ import { Body, Controller, Get, Param, ParseIntPipe, Post, Query, Req, UseGuards
 import { OriginGuard } from '../auth/origin.guard';
 import { AuthenticatedRequest, SessionGuard } from '../auth/session.guard';
 import { InventoryService } from './inventory.service';
-import { StockMovementDto } from './inventory.dto';
+import { StockMovementDto, CreateProductDto } from './inventory.dto';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
 import { PurchaseDto } from './purchase.dto';
 
 @Controller('inventory')
@@ -26,5 +28,43 @@ export class InventoryController {
   @UseGuards(OriginGuard)
   purchase(@Body() dto: PurchaseDto, @Req() request: AuthenticatedRequest) {
     return this.inventory.purchase(dto, request.user);
+  }
+
+  @Post('products')
+  @UseGuards(OriginGuard, RolesGuard)
+  @Roles('owner', 'manager')
+  createProduct(@Body() dto: CreateProductDto, @Req() request: AuthenticatedRequest) {
+    return this.inventory.createProduct(dto, request.user);
+  }
+
+  @Post('products/:id')
+  @UseGuards(OriginGuard, RolesGuard)
+  @Roles('owner', 'manager')
+  updateProduct(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: CreateProductDto,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.inventory.updateProduct(id, dto, request.user);
+  }
+
+  @Post('products/:id/archive')
+  @UseGuards(OriginGuard, RolesGuard)
+  @Roles('owner', 'manager')
+  archiveProduct(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.inventory.setProductArchived(id, true, request.user);
+  }
+
+  @Post('products/:id/restore')
+  @UseGuards(OriginGuard, RolesGuard)
+  @Roles('owner', 'manager')
+  restoreProduct(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.inventory.setProductArchived(id, false, request.user);
   }
 }
