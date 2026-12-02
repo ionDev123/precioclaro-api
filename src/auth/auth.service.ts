@@ -137,6 +137,20 @@ export class AuthService implements OnModuleInit {
     return session.user;
   }
 
+  async getUserFromToken(rawToken: string): Promise<AuthenticatedUser | null> {
+    const session = await this.prisma.session.findUnique({
+      where: { tokenHash: this.digest(rawToken) },
+      include: { user: { select: { id: true, email: true, role: true, isActive: true } } },
+    });
+    if (!session || session.expiresAt <= new Date() || !session.user.isActive) return null;
+    return { id: session.user.id, email: session.user.email, role: session.user.role };
+  }
+
+  async getUserFromBearerHeader(authorization?: string): Promise<AuthenticatedUser | null> {
+    const token = this.readBearer(authorization);
+    return token ? this.getUserFromToken(token) : null;
+  }
+
   async logout(cookieHeader?: string) {
     const token = this.readCookie(cookieHeader, cookieName);
     if (!token) return;
@@ -158,6 +172,12 @@ export class AuthService implements OnModuleInit {
         },
       });
     }
+  }
+
+  async logoutBearer(authorization?: string) {
+    const token = this.readBearer(authorization);
+    if (!token) return;
+    await this.prisma.session.deleteMany({ where: { tokenHash: this.digest(token) } });
   }
 
   async sendPasswordLink(userId: number, email: string, purpose: 'invite' | 'reset') {
@@ -238,5 +258,10 @@ export class AuthService implements OnModuleInit {
     const pair = header?.split(';').map((part) => part.trim()).find((part) => part.startsWith(`${name}=`));
     if (!pair) return null;
     try { return decodeURIComponent(pair.slice(name.length + 1)); } catch { return null; }
+  }
+
+  private readBearer(authorization?: string) {
+    if (!authorization?.startsWith('Bearer ')) return null;
+    return authorization.slice(7, authorization.length);
   }
 }

@@ -5,6 +5,11 @@ import { Request } from 'express';
 export class OriginGuard implements CanActivate {
   canActivate(context: ExecutionContext) {
     const request = context.switchToHttp().getRequest<Request>();
+    const authorization = request.headers.authorization;
+    if (typeof authorization === 'string' && authorization.startsWith('Bearer ')) {
+      return true;
+    }
+
     const origin = request.headers.origin;
     const appOrigin = process.env.APP_ORIGIN
       ? new URL(process.env.APP_ORIGIN).origin

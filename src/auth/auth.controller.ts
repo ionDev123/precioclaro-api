@@ -13,6 +13,7 @@ import { AuthService } from './auth.service';
 import { LoginDto } from './login.dto';
 import { PasswordRequestDto, PasswordCompleteDto } from './password.dto';
 import { OriginGuard } from './origin.guard';
+import { SessionGuard } from './session.guard';
 
 @Controller('auth')
 export class AuthController {
@@ -64,6 +65,27 @@ export class AuthController {
   @UseGuards(OriginGuard)
   async completePassword(@Body() dto: PasswordCompleteDto) {
     await this.authService.completePasswordSetup(dto.token, dto.password);
+    return { ok: true };
+  }
+
+  @Post('mobile/login')
+  @Throttle({ default: { limit: 5, ttl: 15 * 60 * 1000 } })
+  async mobileLogin(@Body() credentials: LoginDto) {
+    const session = await this.authService.login(credentials.email, credentials.password);
+    return { accessToken: session.token, expiresAt: session.expiresAt.getTime(), user: session.user };
+  }
+
+  @Get('mobile/session')
+  @UseGuards(SessionGuard)
+  async mobileSession(@Req() request: Request) {
+    const user = await this.authService.getUserFromBearerHeader(request.headers.authorization);
+    return user ? { authenticated: true, user } : { authenticated: false };
+  }
+
+  @Post('mobile/logout')
+  @UseGuards(SessionGuard)
+  async mobileLogout(@Req() request: Request) {
+    await this.authService.logoutBearer(request.headers.authorization);
     return { ok: true };
   }
 }

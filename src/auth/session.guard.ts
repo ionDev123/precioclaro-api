@@ -12,7 +12,13 @@ export class SessionGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext) {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    const user = await this.authService.getUserFromCookie(request.headers.cookie);
+    const authorization = request.headers.authorization;
+    const bearerToken = typeof authorization === 'string' && authorization.startsWith('Bearer ')
+      ? authorization.slice('Bearer '.length).trim()
+      : undefined;
+    const user = bearerToken
+      ? await this.authService.getUserFromToken(bearerToken)
+      : await this.authService.getUserFromCookie(request.headers.cookie);
     if (!user) throw new UnauthorizedException('Autenticación requerida.');
     request.user = user;
     return true;
