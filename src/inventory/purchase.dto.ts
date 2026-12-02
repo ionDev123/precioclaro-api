@@ -1,4 +1,4 @@
-import { IsDateString, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsDateString, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 
 export class PurchaseDto {
   @IsInt() @Min(1) productoId!: number;
@@ -12,4 +12,13 @@ export class PurchaseDto {
 
   @IsOptional() @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(0.01)
   nuevoPrecioVenta?: number;
+
+  @IsOptional() @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(0.01)
+  precio?: number;
+
+  @IsOptional() @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(0.01)
+  precioVenta?: number;
+
+  @IsOptional() @IsBoolean()
+  actualizarPrecio?: boolean;
 }

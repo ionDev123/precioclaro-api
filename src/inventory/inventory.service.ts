@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthenticatedUser } from '../auth/auth.service';
-import { StockMovementDto, CreateProductDto } from './inventory.dto';
+import { StockMovementDto, CreateProductDto, UpdateProductDto } from './inventory.dto';
 import { PurchaseDto } from './purchase.dto';
 
 @Injectable()
@@ -63,7 +63,10 @@ export class InventoryService {
 
       const stockAnterior = product.stock;
       const stockNuevo = stockAnterior + dto.cantidad;
-      const precio = dto.nuevoPrecioVenta ?? product.precio;
+      const precioSolicitado = dto.nuevoPrecioVenta ?? dto.precioVenta ?? dto.precio;
+      const precio = dto.actualizarPrecio === false || precioSolicitado == null
+        ? product.precio
+        : precioSolicitado;
 
       const margenCalculado = Number(precio) > 0
         ? ((Number(precio) - dto.costoUnitario) / Number(precio)) * 100
@@ -107,7 +110,7 @@ export class InventoryService {
           productoId: dto.productoId,
           fecha: dto.fechaCompra,
           precio,
-          margen: product.margen,
+          margen: margenCalculado,
           proveedor: dto.proveedor,
         },
       });
@@ -184,32 +187,38 @@ export class InventoryService {
     }, { isolationLevel: 'Serializable' });
   }
 
-  async updateProduct(id: number, dto: CreateProductDto, requester: AuthenticatedUser) {
+  async updateProduct(id: number, dto: UpdateProductDto, requester: AuthenticatedUser) {
     return this.prisma.$transaction(async (transaction) => {
       const previous = await transaction.product.findUnique({ where: { id } });
       if (!previous) throw new NotFoundException('Producto no encontrado.');
+      const precioActualizado = dto.precio ?? Number(previous.precio);
+      const costoActualizado = dto.costoPromedio ?? Number(previous.costoPromedio);
+      const margenActualizado = dto.precio !== undefined || dto.costoPromedio !== undefined
+        ? precioActualizado > 0 ? ((precioActualizado - costoActualizado) / precioActualizado) * 100 : 0
+        : dto.margen;
+      const data = {
+        ...(dto.nombre !== undefined ? { nombre: dto.nombre.trim() } : {}),
+        ...(dto.imagen !== undefined ? { imagen: dto.imagen } : {}),
+        ...(dto.categoria !== undefined ? { categoria: dto.categoria } : {}),
+        ...(dto.precio !== undefined ? { precio: dto.precio } : {}),
+        ...(dto.precioPromocional !== undefined ? { precioPromocional: dto.precioPromocional } : {}),
+        ...(dto.fechaInicioPromocion !== undefined ? { fechaInicioPromocion: dto.fechaInicioPromocion } : {}),
+        ...(dto.fechaFinPromocion !== undefined ? { fechaFinPromocion: dto.fechaFinPromocion } : {}),
+        ...(dto.costoPromedio !== undefined ? { costoPromedio: dto.costoPromedio } : {}),
+        ...(margenActualizado !== undefined ? { margen: margenActualizado } : {}),
+        ...(dto.stock !== undefined ? { stock: dto.stock } : {}),
+        ...(dto.stockMinimo !== undefined ? { stockMinimo: dto.stockMinimo } : {}),
+        ...(dto.lote !== undefined ? { lote: dto.lote } : {}),
+        ...(dto.proveedor !== undefined ? { proveedor: dto.proveedor } : {}),
+        ...(dto.codigoBarras !== undefined ? { codigoBarras: dto.codigoBarras } : {}),
+        ...(dto.tieneVencimiento !== undefined ? { tieneVencimiento: dto.tieneVencimiento } : {}),
+        ...(dto.fechaVencimiento !== undefined ? { fechaVencimiento: dto.fechaVencimiento } : {}),
+        ...(dto.diasParaVencer !== undefined ? { diasParaVencer: dto.diasParaVencer } : {}),
+        ...(dto.estado !== undefined ? { estado: dto.estado } : {}),
+      };
       const product = await transaction.product.update({
         where: { id },
-        data: {
-          nombre: dto.nombre.trim(),
-          imagen: dto.imagen ?? null,
-          categoria: dto.categoria,
-          precio: dto.precio,
-          precioPromocional: dto.precioPromocional ?? null,
-          fechaInicioPromocion: dto.fechaInicioPromocion ?? null,
-          fechaFinPromocion: dto.fechaFinPromocion ?? null,
-          costoPromedio: dto.costoPromedio,
-          margen: dto.margen,
-          tieneVencimiento: dto.tieneVencimiento ?? false,
-          fechaVencimiento: dto.fechaVencimiento ?? null,
-          diasParaVencer: dto.diasParaVencer ?? null,
-          estado: dto.estado ?? (dto.stock <= dto.stockMinimo ? 'rojo' : 'verde'),
-          lote: dto.lote,
-          proveedor: dto.proveedor,
-          codigoBarras: dto.codigoBarras,
-          stock: dto.stock,
-          stockMinimo: dto.stockMinimo,
-        },
+        data,
       });
       await transaction.auditEvent.create({
         data: {

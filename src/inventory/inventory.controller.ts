@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, ParseIntPipe, Post, Patch, Query, Req, Us
 import { OriginGuard } from '../auth/origin.guard';
 import { AuthenticatedRequest, SessionGuard } from '../auth/session.guard';
 import { InventoryService } from './inventory.service';
-import { StockMovementDto, CreateProductDto, ProductPromotionDto } from './inventory.dto';
+import { StockMovementDto, CreateProductDto, UpdateProductDto, ProductPromotionDto } from './inventory.dto';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { PurchaseDto } from './purchase.dto';
@@ -42,7 +42,7 @@ export class InventoryController {
   @Roles('owner', 'manager')
   updateProduct(
     @Param('id', ParseIntPipe) id: number,
-    @Body() dto: CreateProductDto,
+    @Body() dto: UpdateProductDto,
     @Req() request: AuthenticatedRequest,
   ) {
     return this.inventory.updateProduct(id, dto, request.user);
