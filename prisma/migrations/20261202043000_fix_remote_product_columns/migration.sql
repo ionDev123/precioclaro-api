@@ -1,0 +1,4 @@
+ALTER TABLE "Product"
+ADD COLUMN IF NOT EXISTS "precioPromocional" DECIMAL(12,2),
+ADD COLUMN IF NOT EXISTS "fechaInicioPromocion" VARCHAR(10),
+ADD COLUMN IF NOT EXISTS "fechaFinPromocion" VARCHAR(10);
