@@ -1,4 +1,4 @@
-import { IsBoolean, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsDateString, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 
 export class StockMovementDto {
   @IsInt() @Min(1) productoId!: number;
@@ -12,12 +12,14 @@ export class CreateProductDto {
   id?: number;
 
   @IsString() @MaxLength(240)
+  @IsNotEmpty()
   nombre!: string;
 
   @IsOptional() @IsString() @MaxLength(8_000_000)
   imagen?: string | null;
 
   @IsString() @MaxLength(160)
+  @IsNotEmpty()
   categoria!: string;
 
   @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(0)
@@ -45,9 +47,11 @@ export class CreateProductDto {
   stockMinimo!: number;
 
   @IsString() @MaxLength(100)
+  @IsNotEmpty()
   lote!: string;
 
   @IsString() @MaxLength(240)
+  @IsNotEmpty()
   proveedor!: string;
 
   @IsString() @MaxLength(100)

@@ -141,7 +141,41 @@ export class InventoryService {
   }
 
   async createProduct(dto: CreateProductDto, requester: AuthenticatedUser) {
+    const nombre = dto.nombre.trim();
+    const categoria = dto.categoria.trim();
+    const proveedor = dto.proveedor.trim();
+    const lote = dto.lote.trim();
+    const codigoBarras = dto.codigoBarras.trim();
+    if (!nombre || !categoria || !proveedor || !lote) {
+      throw new BadRequestException('Nombre, categoría, proveedor y lote son obligatorios.');
+    }
+    if (dto.precio <= 0 || dto.precio < dto.costoPromedio) {
+      throw new BadRequestException('El precio de venta debe ser mayor que cero e igual o superior al costo.');
+    }
+    if (dto.precioPromocional != null && dto.precioPromocional >= dto.precio) {
+      throw new BadRequestException('El precio promocional debe ser menor que el precio normal.');
+    }
+    if (dto.fechaInicioPromocion && dto.fechaFinPromocion && dto.fechaFinPromocion < dto.fechaInicioPromocion) {
+      throw new BadRequestException('La fecha final de la promoción debe ser posterior a la fecha inicial.');
+    }
+    if (dto.tieneVencimiento && !dto.fechaVencimiento) {
+      throw new BadRequestException('Indica la fecha de vencimiento del producto.');
+    }
+
+    const margen = ((dto.precio - dto.costoPromedio) / dto.precio) * 100;
+    const estado = dto.stock <= dto.stockMinimo ? 'rojo' : (dto.diasParaVencer != null && dto.diasParaVencer <= 7 ? 'amarillo' : 'verde');
+
     return this.prisma.$transaction(async (transaction) => {
+      const [categoriaRegistrada, proveedorRegistrado] = await Promise.all([
+        transaction.category.findUnique({ where: { nombre: categoria }, select: { id: true } }),
+        transaction.supplier.findFirst({
+          where: { nombre: { equals: proveedor, mode: 'insensitive' } },
+          select: { id: true },
+        }),
+      ]);
+      if (!categoriaRegistrada) throw new BadRequestException('La categoría seleccionada no existe en el catálogo.');
+      if (!proveedorRegistrado) throw new BadRequestException('El proveedor seleccionado no existe en el catálogo.');
+
       const last = await transaction.product.findFirst({
         orderBy: { id: 'desc' },
         select: { id: true },
@@ -149,22 +183,22 @@ export class InventoryService {
       const product = await transaction.product.create({
         data: {
           id: (last?.id ?? 0) + 1,
-          nombre: dto.nombre.trim(),
-          imagen: dto.imagen ?? null,
-          categoria: dto.categoria,
+          nombre,
+          imagen: dto.imagen?.trim() || null,
+          categoria,
           precio: dto.precio,
           precioPromocional: dto.precioPromocional ?? null,
           fechaInicioPromocion: dto.fechaInicioPromocion ?? null,
           fechaFinPromocion: dto.fechaFinPromocion ?? null,
           costoPromedio: dto.costoPromedio,
-          margen: dto.margen,
+          margen,
           tieneVencimiento: dto.tieneVencimiento ?? false,
           fechaVencimiento: dto.fechaVencimiento ?? null,
           diasParaVencer: dto.diasParaVencer ?? null,
-          estado: dto.estado ?? (dto.stock <= dto.stockMinimo ? 'rojo' : 'verde'),
-          lote: dto.lote,
-          proveedor: dto.proveedor,
-          codigoBarras: dto.codigoBarras,
+          estado,
+          lote,
+          proveedor,
+          codigoBarras,
           stock: dto.stock,
           stockMinimo: dto.stockMinimo,
         },
@@ -181,6 +215,7 @@ export class InventoryService {
       return {
         ...product,
         precio: Number(product.precio),
+        precioPromocional: product.precioPromocional == null ? null : Number(product.precioPromocional),
         costoPromedio: Number(product.costoPromedio),
         margen: Number(product.margen),
       };
