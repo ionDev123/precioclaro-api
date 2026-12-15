@@ -13,8 +13,12 @@ import { RolesGuard } from '../auth/roles.guard';
 import { AuthenticatedRequest, SessionGuard } from '../auth/session.guard';
 import { DatabaseDto } from './data.dto';
 import { DataService } from './data.service';
+import { ApiBearerAuth, ApiCookieAuth, ApiTags } from '@nestjs/swagger';
 
 @Controller('data')
+@ApiTags('Snapshot')
+@ApiCookieAuth('precio_claro_session')
+@ApiBearerAuth()
 @UseGuards(SessionGuard, RolesGuard)
 export class DataController {
   constructor(private readonly dataService: DataService) {}

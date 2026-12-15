@@ -6,8 +6,12 @@ import { StockMovementDto, CreateProductDto, UpdateProductDto, ProductPromotionD
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { PurchaseDto } from './purchase.dto';
+import { ApiBearerAuth, ApiCookieAuth, ApiTags } from '@nestjs/swagger';
 
 @Controller('inventory')
+@ApiTags('Inventario y compras')
+@ApiCookieAuth('precio_claro_session')
+@ApiBearerAuth()
 @UseGuards(SessionGuard)
 export class InventoryController {
   constructor(private readonly inventory: InventoryService) {}

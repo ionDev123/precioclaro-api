@@ -1,5 +1,7 @@
 import {
   Injectable,
+  HttpException,
+  HttpStatus,
   Logger,
   OnModuleInit,
   UnauthorizedException,
@@ -7,12 +9,14 @@ import {
 } from '@nestjs/common';
 import {
   createHash,
+  randomInt,
   randomBytes,
   scrypt as scryptCallback,
   timingSafeEqual,
 } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailerService } from '../mailer/mailer.service';
+import { isAcceptableNewPassword } from './password-strength';
 
 const scrypt = (password: string, salt: Buffer, keyLength: number, options: object) =>
   new Promise<Buffer>((resolve, reject) => {
@@ -28,6 +32,11 @@ export interface AuthenticatedUser {
   id: number;
   email: string;
   role: string;
+}
+
+export interface AuthAccessContext {
+  ipAddress?: string;
+  userAgent?: string;
 }
 
 @Injectable()
@@ -57,8 +66,8 @@ export class AuthService implements OnModuleInit {
       return;
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 12) {
-      throw new Error('ADMIN_EMAIL debe ser válido y ADMIN_PASSWORD tener al menos 12 caracteres.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !isAcceptableNewPassword(password)) {
+      throw new Error('ADMIN_EMAIL debe ser válido y ADMIN_PASSWORD tener fortaleza intermedia o fuerte.');
     }
     await this.createOwner(email, password);
     this.logger.log(`Cuenta propietaria inicial creada para ${email}.`);
@@ -87,38 +96,84 @@ export class AuthService implements OnModuleInit {
     return actual.length === expected.length && timingSafeEqual(actual, expected);
   }
 
-  async login(email: string, password: string) {
+  async issueCaptcha() {
+    const left = randomInt(2, 13);
+    const right = randomInt(2, 13);
+    const operator = randomInt(0, 2) === 0 ? '+' : '×';
+    const answer = operator === '+' ? left + right : left * right;
+    const token = randomBytes(32).toString('base64url');
+    const tokenHash = this.digest(token);
+    const answerHash = this.digest(`${token}:${answer}`);
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+
+    await this.prisma.captchaChallenge.deleteMany({ where: { expiresAt: { lte: new Date() } } });
+    await this.prisma.captchaChallenge.create({ data: { tokenHash, answerHash, expiresAt } });
+    return { captchaToken: token, question: `Resuelve: ${left} ${operator} ${right} = ?`, expiresAt: expiresAt.getTime() };
+  }
+
+  async consumeCaptcha(token: string, answer: string) {
+    const normalizedToken = token.trim();
+    const normalizedAnswer = answer.trim();
+    const accepted = await this.prisma.$transaction(async (transaction) => {
+      const tokenHash = this.digest(normalizedToken);
+      const challenge = await transaction.captchaChallenge.findUnique({ where: { tokenHash } });
+      const consumed = await transaction.captchaChallenge.deleteMany({ where: { tokenHash } });
+      if (!challenge || challenge.expiresAt <= new Date() || consumed.count !== 1) return false;
+      const actual = Buffer.from(this.digest(`${normalizedToken}:${normalizedAnswer}`), 'hex');
+      const expected = Buffer.from(challenge.answerHash, 'hex');
+      return actual.length === expected.length && timingSafeEqual(actual, expected);
+    });
+
+    if (!accepted) throw new BadRequestException('El CAPTCHA es incorrecto o venció. Solicita uno nuevo.');
+  }
+
+  async login(email: string, password: string, context: AuthAccessContext = {}) {
     const normalizedEmail = email.trim().toLowerCase();
-    const user = await this.prisma.user.findUnique({ where: { email: normalizedEmail } });
+    let user = await this.prisma.user.findUnique({ where: { email: normalizedEmail } });
+    const now = new Date();
+    if (user?.loginBlockedUntil && user.loginBlockedUntil > now) {
+      throw new HttpException('Acceso temporalmente bloqueado. Intenta nuevamente en 15 minutos.', HttpStatus.TOO_MANY_REQUESTS);
+    }
+    if (user?.loginBlockedUntil && user.loginBlockedUntil <= now) {
+      user = await this.prisma.user.update({
+        where: { id: user.id },
+        data: { failedLoginAttempts: 0, loginBlockedUntil: null },
+      });
+    }
+
     if (!user || !user.isActive || !user.passwordHash) {
       await scrypt(password, Buffer.alloc(16), 64, scryptOptions);
+      await this.recordFailedLogin(normalizedEmail, user?.id, context);
       throw new UnauthorizedException('Credenciales inválidas.');
     }
     if (!(await this.passwordMatches(password, user.passwordHash))) {
+      await this.recordFailedLogin(user.email, user.id, context);
       throw new UnauthorizedException('Credenciales inválidas.');
     }
 
     const rawToken = randomBytes(32).toString('base64url');
     const expiresAt = new Date(Date.now() + this.ttlHours * 60 * 60 * 1000);
-    await this.prisma.$transaction([
-      this.prisma.session.deleteMany({ where: { expiresAt: { lte: new Date() } } }),
-      this.prisma.session.create({
-        data: {
-          tokenHash: this.digest(rawToken),
-          userId: user.id,
-          expiresAt,
-        },
-      }),
-      this.prisma.auditEvent.create({
+    await this.prisma.$transaction(async (transaction) => {
+      await transaction.user.update({
+        where: { id: user.id },
+        data: { failedLoginAttempts: 0, loginBlockedUntil: null },
+      });
+      await transaction.session.deleteMany({ where: { expiresAt: { lte: now } } });
+      await transaction.session.create({
+        data: { tokenHash: this.digest(rawToken), userId: user.id, expiresAt },
+      });
+      await transaction.auditEvent.create({
         data: {
           usuario: user.email,
           accion: 'iniciar_sesion',
           entidad: 'sesion',
           entidadId: String(user.id),
           detalle: 'Inicio de sesión exitoso.',
+          ipAddress: context.ipAddress,
+          userAgent: context.userAgent?.slice(0, 512),
         },
-      }),
-    ]);
+      });
+    });
     return {
       token: rawToken,
       expiresAt,
@@ -151,7 +206,7 @@ export class AuthService implements OnModuleInit {
     return token ? this.getUserFromToken(token) : null;
   }
 
-  async logout(cookieHeader?: string) {
+  async logout(cookieHeader?: string, context: AuthAccessContext = {}) {
     const token = this.readCookie(cookieHeader, cookieName);
     if (!token) return;
 
@@ -169,15 +224,66 @@ export class AuthService implements OnModuleInit {
           entidad: 'sesion',
           entidadId: String(session.user.id),
           detalle: 'Cierre de sesión.',
+          ipAddress: context.ipAddress,
+          userAgent: context.userAgent?.slice(0, 512),
         },
       });
     }
   }
 
-  async logoutBearer(authorization?: string) {
+  async logoutBearer(authorization?: string, context: AuthAccessContext = {}) {
     const token = this.readBearer(authorization);
     if (!token) return;
-    await this.prisma.session.deleteMany({ where: { tokenHash: this.digest(token) } });
+    const tokenHash = this.digest(token);
+    const session = await this.prisma.session.findUnique({
+      where: { tokenHash },
+      include: { user: { select: { id: true, email: true } } },
+    });
+    await this.prisma.session.deleteMany({ where: { tokenHash } });
+    if (session?.user) {
+      await this.prisma.auditEvent.create({
+        data: {
+          usuario: session.user.email,
+          accion: 'cerrar_sesion',
+          entidad: 'sesion',
+          entidadId: String(session.user.id),
+          detalle: 'Cierre de sesión móvil.',
+          ipAddress: context.ipAddress,
+          userAgent: context.userAgent?.slice(0, 512),
+        },
+      });
+    }
+  }
+
+  private async recordFailedLogin(email: string, userId: number | undefined, context: AuthAccessContext) {
+    await this.prisma.$transaction(async (transaction) => {
+      let blocked = false;
+      if (userId !== undefined) {
+        const updated = await transaction.user.update({
+          where: { id: userId },
+          data: { failedLoginAttempts: { increment: 1 } },
+          select: { failedLoginAttempts: true },
+        });
+        blocked = updated.failedLoginAttempts >= 3;
+        if (blocked) {
+          await transaction.user.update({
+            where: { id: userId },
+            data: { loginBlockedUntil: new Date(Date.now() + 15 * 60 * 1000) },
+          });
+        }
+      }
+      await transaction.auditEvent.create({
+        data: {
+          usuario: email,
+          accion: 'login_fallido',
+          entidad: 'sesion',
+          entidadId: userId === undefined ? 'desconocido' : String(userId),
+          detalle: blocked ? 'Intento fallido; cuenta bloqueada temporalmente.' : 'Intento de inicio de sesión fallido.',
+          ipAddress: context.ipAddress,
+          userAgent: context.userAgent?.slice(0, 512),
+        },
+      });
+    });
   }
 
   async sendPasswordLink(userId: number, email: string, purpose: 'invite' | 'reset') {
@@ -230,7 +336,7 @@ export class AuthService implements OnModuleInit {
       if (consumed.count !== 1) throw new BadRequestException('El enlace venció o ya fue utilizado. Solicita uno nuevo.');
       await transaction.user.update({
         where: { id: passwordToken.userId },
-        data: { passwordHash, isActive: true },
+        data: { passwordHash, isActive: true, failedLoginAttempts: 0, loginBlockedUntil: null },
       });
       await transaction.session.deleteMany({ where: { userId: passwordToken.userId } });
     }, { isolationLevel: 'Serializable' });

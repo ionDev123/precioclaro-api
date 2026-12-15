@@ -39,6 +39,17 @@ Backend independiente construido con NestJS, Prisma y PostgreSQL. Este proyecto 
 
 La API escucha en `http://127.0.0.1:3001` por defecto. El frontend se ejecuta por separado desde `../precioclaro-web` con `pnpm dev` y usa el proxy `/api`.
 
+Para levantar una demostración integrada con Docker Compose (PostgreSQL, migración, API, Mailpit y frontend), define variables locales propias y ejecuta:
+
+```bash
+POSTGRES_PASSWORD='clave-local' APP_ORIGIN='https://placeholder.example' \
+ADMIN_EMAIL='admin@example.test' ADMIN_PASSWORD='Clave-local-fuerte-2026!' \
+SMTP_HOST='smtp.example.test' MAIL_FROM='Precio Claro <noreply@example.test>' \
+   docker compose -f docker-compose.yml -f docker-compose.dev.yml --profile deployment up --build
+```
+
+Abre `http://localhost:8080`; la bandeja local de correo está en `http://localhost:8025`. No uses esas credenciales de ejemplo en producción.
+
 ## Endpoints
 
 | Método | Ruta | Acceso |
@@ -49,6 +60,20 @@ La API escucha en `http://127.0.0.1:3001` por defecto. El frontend se ejecuta po
 | `POST` | `/api/auth/logout` | Origen permitido. |
 | `GET` | `/api/data` | Sesión autenticada. |
 | `PUT` | `/api/data` | Sesión, origen permitido y cabecera `If-Match`. |
+
+La referencia OpenAPI interactiva está en `/api/docs`; el documento JSON se publica en `/api/docs-json` y YAML en `/api/docs-yaml`.
+
+### Autenticación y recuperación móvil
+
+- `GET /api/auth/captcha` y `GET /api/auth/mobile/captcha` generan retos aritméticos persistidos, de un solo uso y con caducidad de cinco minutos.
+- `POST /api/auth/login` y `POST /api/auth/mobile/login` requieren `email`, `password`, `captchaToken` y `captchaAnswer`.
+- La cuenta queda bloqueada temporalmente durante 15 minutos después de tres contraseñas incorrectas consecutivas. Un login exitoso o un cambio de contraseña reinicia el contador.
+- Para nuevos usuarios, el API exige al menos fortaleza intermedia; almacena contraseñas con `scrypt`, nunca de forma reversible.
+- Recuperación web: `POST /api/auth/password/request-reset` y `POST /api/auth/password/complete`.
+- Recuperación móvil: `POST /api/auth/mobile/password/request-reset` y `POST /api/auth/mobile/password/complete`. Estas rutas no usan cookie/origen de navegador; la finalización requiere el token de un solo uso del correo.
+- La auditoría de autenticación registra evento, usuario, fecha, IP y User-Agent cuando el proxy los proporciona. Configura correctamente `trust proxy` solo si hay exactamente el proxy esperado entre cliente y Nest.
+
+El CAPTCHA aritmético es una defensa básica para un prototipo académico, no sustituye un proveedor anti-bot como Cloudflare Turnstile para un servicio público expuesto.
 
 ## Cuenta propietaria
 
@@ -71,7 +96,7 @@ La operación invalida las sesiones anteriores de esa cuenta.
 5. Ejecuta Nest detrás de un reverse proxy TLS; deja PostgreSQL sin puerto público y el puerto API limitado a localhost/red privada. Configura headers de seguridad y CSP también en el host del frontend.
 6. Configura copias de seguridad y verifica restauraciones; observa logs, métricas, errores y recursos de PostgreSQL.
 
-La API aplica DTOs estrictos, hashing scrypt, cookie `HttpOnly`/`SameSite=Strict` (y `Secure` en producción), validación de origen en mutaciones, rate limiting, headers de seguridad y control de concurrencia por revisión. `If-Match` evita que una sesión obsoleta reemplace cambios más recientes.
+La API aplica DTOs estrictos, hashing scrypt, cookie `HttpOnly`/`SameSite=Strict` (y `Secure` en producción), validación de origen en mutaciones, rate limiting, headers de seguridad, CAPTCHA, bloqueo temporal por fallos de contraseña y control de concurrencia por revisión. `If-Match` evita que una sesión obsoleta reemplace cambios más recientes.
 
 ## Validación
 

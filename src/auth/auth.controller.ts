@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   Post,
   Req,
   Res,
@@ -14,8 +15,10 @@ import { LoginDto } from './login.dto';
 import { PasswordRequestDto, PasswordCompleteDto } from './password.dto';
 import { OriginGuard } from './origin.guard';
 import { SessionGuard } from './session.guard';
+import { ApiBearerAuth, ApiCookieAuth, ApiTags } from '@nestjs/swagger';
 
 @Controller('auth')
+@ApiTags('Autenticación')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
@@ -24,11 +27,20 @@ export class AuthController {
   @UseGuards(OriginGuard)
   async login(
     @Body() credentials: LoginDto,
+    @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ) {
-    const session = await this.authService.login(credentials.email, credentials.password);
+    await this.authService.consumeCaptcha(credentials.captchaToken, credentials.captchaAnswer);
+    const session = await this.authService.login(credentials.email, credentials.password, this.accessContext(request));
     response.cookie('precio_claro_session', session.token, this.authService.cookieOptions());
     return { user: session.user, expiresAt: session.expiresAt.getTime() };
+  }
+
+  @Get('captcha')
+  @Throttle({ default: { limit: 30, ttl: 15 * 60 * 1000 } })
+  @Header('Cache-Control', 'no-store, no-cache, must-revalidate')
+  captcha() {
+    return this.authService.issueCaptcha();
   }
 
   @Get('session')
@@ -40,11 +52,12 @@ export class AuthController {
 
   @Post('logout')
   @UseGuards(OriginGuard)
+  @ApiCookieAuth('precio_claro_session')
   async logout(
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ) {
-    await this.authService.logout(request.headers.cookie);
+    await this.authService.logout(request.headers.cookie, this.accessContext(request));
     response.clearCookie('precio_claro_session', this.authService.clearCookieOptions());
     return { ok: true };
   }
@@ -61,6 +74,17 @@ export class AuthController {
     return { ok: true, message: 'Si existe una cuenta elegible, recibirás un correo con instrucciones.' };
   }
 
+  @Post('mobile/password/request-reset')
+  @Throttle({ default: { limit: 3, ttl: 15 * 60 * 1000 } })
+  async requestMobilePasswordReset(@Body() dto: PasswordRequestDto) {
+    try {
+      await this.authService.requestPasswordReset(dto.email);
+    } catch {
+      // La respuesta es genérica para no revelar si la cuenta existe o si falló el correo.
+    }
+    return { ok: true, message: 'Si existe una cuenta elegible, recibirás un correo con instrucciones.' };
+  }
+
   @Post('password/complete')
   @UseGuards(OriginGuard)
   async completePassword(@Body() dto: PasswordCompleteDto) {
@@ -68,15 +92,30 @@ export class AuthController {
     return { ok: true };
   }
 
+  @Post('mobile/password/complete')
+  async completeMobilePassword(@Body() dto: PasswordCompleteDto) {
+    await this.authService.completePasswordSetup(dto.token, dto.password);
+    return { ok: true };
+  }
+
   @Post('mobile/login')
   @Throttle({ default: { limit: 5, ttl: 15 * 60 * 1000 } })
-  async mobileLogin(@Body() credentials: LoginDto) {
-    const session = await this.authService.login(credentials.email, credentials.password);
+  async mobileLogin(@Body() credentials: LoginDto, @Req() request: Request) {
+    await this.authService.consumeCaptcha(credentials.captchaToken, credentials.captchaAnswer);
+    const session = await this.authService.login(credentials.email, credentials.password, this.accessContext(request));
     return { accessToken: session.token, expiresAt: session.expiresAt.getTime(), user: session.user };
+  }
+
+  @Get('mobile/captcha')
+  @Throttle({ default: { limit: 30, ttl: 15 * 60 * 1000 } })
+  @Header('Cache-Control', 'no-store, no-cache, must-revalidate')
+  mobileCaptcha() {
+    return this.authService.issueCaptcha();
   }
 
   @Get('mobile/session')
   @UseGuards(SessionGuard)
+  @ApiBearerAuth()
   async mobileSession(@Req() request: Request) {
     const user = await this.authService.getUserFromBearerHeader(request.headers.authorization);
     return user ? { authenticated: true, user } : { authenticated: false };
@@ -84,8 +123,16 @@ export class AuthController {
 
   @Post('mobile/logout')
   @UseGuards(SessionGuard)
+  @ApiBearerAuth()
   async mobileLogout(@Req() request: Request) {
-    await this.authService.logoutBearer(request.headers.authorization);
+    await this.authService.logoutBearer(request.headers.authorization, this.accessContext(request));
     return { ok: true };
+  }
+
+  private accessContext(request: Request) {
+    return {
+      ipAddress: request.ip,
+      userAgent: request.get('user-agent') ?? undefined,
+    };
   }
 }

@@ -5,8 +5,12 @@ import { RolesGuard } from '../auth/roles.guard';
 import { AuthenticatedRequest, SessionGuard } from '../auth/session.guard';
 import { CategoryDto, SupplierDto } from './catalog.dto';
 import { CatalogService } from './catalog.service';
+import { ApiBearerAuth, ApiCookieAuth, ApiTags } from '@nestjs/swagger';
 
 @Controller()
+@ApiTags('Catálogo')
+@ApiCookieAuth('precio_claro_session')
+@ApiBearerAuth()
 @UseGuards(SessionGuard, RolesGuard)
 @Roles('owner', 'manager')
 export class CatalogController {

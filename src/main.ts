@@ -1,8 +1,10 @@
 import 'reflect-metadata';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { json } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
@@ -37,6 +39,15 @@ async function bootstrap() {
     } : false,
     crossOriginEmbedderPolicy: false,
   }));
+  if (production) {
+    app.use('/api/docs', (_request: Request, response: Response, next: NextFunction) => {
+      response.setHeader(
+        'Content-Security-Policy',
+        "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'",
+      );
+      next();
+    });
+  }
   app.getHttpAdapter().getInstance().set('trust proxy', production ? 1 : false);
   app.useGlobalPipes(new ValidationPipe({
     whitelist: true,
@@ -44,6 +55,20 @@ async function bootstrap() {
     transform: true,
     transformOptions: { enableImplicitConversion: false },
   }));
+
+  const openApiConfig = new DocumentBuilder()
+    .setTitle('Precio Claro API')
+    .setDescription('API de inventario, compras, catálogo, usuarios y auditoría de Precio Claro.')
+    .setVersion('1.0.0')
+    .addCookieAuth('precio_claro_session')
+    .addBearerAuth()
+    .build();
+  const openApiDocument = SwaggerModule.createDocument(app, openApiConfig);
+  SwaggerModule.setup('docs', app, openApiDocument, {
+    useGlobalPrefix: true,
+    jsonDocumentUrl: 'docs-json',
+    yamlDocumentUrl: 'docs-yaml',
+  });
 
   const port = Number(process.env.PORT ?? 3001);
   const host = process.env.HOST ?? (production ? '0.0.0.0' : '127.0.0.1');

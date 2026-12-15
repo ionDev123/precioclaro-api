@@ -95,6 +95,8 @@ model User {
   passwordHash String?   @db.VarChar(255)
   role         String    @default("owner") @db.VarChar(32)
   isActive     Boolean   @default(true)
+  failedLoginAttempts Int @default(0)
+  loginBlockedUntil DateTime?
   createdAt    DateTime  @default(now())
   sessions     Session[]
   passwordTokens PasswordToken[]
@@ -144,8 +146,19 @@ model AuditEvent {
   entidad   String   @db.VarChar(80)
   entidadId String   @db.VarChar(80)
   detalle   String   @db.Text
+  ipAddress String?  @db.VarChar(45)
+  userAgent String?  @db.VarChar(512)
   createdAt DateTime @default(now())
 
   @@index([createdAt])
   @@index([usuario, createdAt])
+}
+
+model CaptchaChallenge {
+  tokenHash  String   @id @db.VarChar(64)
+  answerHash String   @db.VarChar(64)
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+
+  @@index([expiresAt])
 }

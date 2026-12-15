@@ -9,4 +9,12 @@ export class LoginDto {
   @MinLength(12)
   @MaxLength(1024)
   password!: string;
+
+  @IsString()
+  @MaxLength(128)
+  captchaToken!: string;
+
+  @IsString()
+  @MaxLength(8)
+  captchaAnswer!: string;
 }

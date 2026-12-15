@@ -6,8 +6,12 @@ import { RolesGuard } from '../auth/roles.guard';
 import { AuthenticatedRequest, SessionGuard } from '../auth/session.guard';
 import { InviteUserDto, UserStatusDto } from './user.dto';
 import { UsersService } from './users.service';
+import { ApiBearerAuth, ApiCookieAuth, ApiTags } from '@nestjs/swagger';
 
 @Controller('users')
+@ApiTags('Usuarios')
+@ApiCookieAuth('precio_claro_session')
+@ApiBearerAuth()
 @UseGuards(SessionGuard, RolesGuard)
 @Roles('owner')
 export class UsersController {
