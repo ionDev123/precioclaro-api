@@ -63,6 +63,8 @@ Abre `http://localhost:8080`; la bandeja local de correo está en `http://localh
 
 La referencia OpenAPI interactiva está en `/api/docs`; el documento JSON se publica en `/api/docs-json` y YAML en `/api/docs-yaml`.
 
+La imagen runtime del API ejecuta `pnpm prisma:migrate:deploy` antes de iniciar Nest por defecto (`RUN_MIGRATIONS_ON_START=true`). Esto permite que un deploy Docker de Render aplique las migraciones incluidas antes de atender rutas que dependen del nuevo esquema. Si el entorno ya ejecuta migraciones con un Job separado, define `RUN_MIGRATIONS_ON_START=false` para no duplicar ese paso; Compose y Kubernetes ya lo hacen.
+
 ### Autenticación y recuperación móvil
 
 - `GET /api/auth/captcha` y `GET /api/auth/mobile/captcha` generan retos aritméticos persistidos, de un solo uso y con caducidad de cinco minutos.

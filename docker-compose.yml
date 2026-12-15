@@ -37,6 +37,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3001
+      RUN_MIGRATIONS_ON_START: "false"
       APP_ORIGIN: ${APP_ORIGIN:?Define APP_ORIGIN}
       DATABASE_URL: postgresql://precioclaro:${POSTGRES_PASSWORD}@postgres:5432/precioclaro?schema=public
       ADMIN_EMAIL: ${ADMIN_EMAIL:?Define ADMIN_EMAIL}

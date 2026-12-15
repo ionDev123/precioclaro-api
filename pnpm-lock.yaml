@@ -145,6 +145,9 @@ importers:
       nodemailer:
         specifier: ^10.6.1
         version: 10.6.1
+      prisma:
+        specifier: ^6.19.0
+        version: 6.19.3(typescript@5.9.3)
       reflect-metadata:
         specifier: ^0.2.2
         version: 0.2.2
@@ -182,9 +185,6 @@ importers:
       prettier:
         specifier: ^3.6.2
         version: 3.10.1
-      prisma:
-        specifier: ^6.19.0
-        version: 6.19.3(typescript@5.9.3)
       supertest:
         specifier: ^7.1.4
         version: 7.3.2(supports-color@8.1.1)

@@ -19,7 +19,8 @@ COPY --from=build --chown=app:app /app/package.json /app/pnpm-lock.yaml /app/pnp
 COPY --from=build --chown=app:app /app/node_modules ./node_modules
 COPY --from=build --chown=app:app /app/dist ./dist
 COPY --from=build --chown=app:app /app/prisma/schema.prisma ./prisma/schema.prisma
+COPY --from=build --chown=app:app /app/prisma/migrations ./prisma/migrations
 RUN pnpm prune --prod && chown -R app:app /app
 USER app
 EXPOSE 3001
-CMD ["node", "dist/main.js"]
+CMD ["sh", "-c", "if [ \"${RUN_MIGRATIONS_ON_START:-true}\" = \"true\" ]; then pnpm prisma:migrate:deploy || exit $?; fi; exec node dist/main.js"]

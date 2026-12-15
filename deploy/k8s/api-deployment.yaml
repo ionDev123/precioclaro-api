@@ -29,6 +29,8 @@ spec:
             - configMapRef:
                 name: precio-claro-config
           env:
+            - name: RUN_MIGRATIONS_ON_START
+              value: "false"
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
