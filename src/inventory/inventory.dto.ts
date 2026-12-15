@@ -1,4 +1,4 @@
-import { IsBoolean, IsDateString, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsDateString, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 
 export class StockMovementDto {
   @IsInt() @Min(1) productoId!: number;
@@ -15,7 +15,10 @@ export class CreateProductDto {
   @IsNotEmpty()
   nombre!: string;
 
-  @IsOptional() @IsString() @MaxLength(8_000_000)
+  @IsOptional() @IsString() @MaxLength(7_500_000)
+  @Matches(/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/, {
+    message: 'La imagen debe ser una data URI JPEG en Base64.',
+  })
   imagen?: string | null;
 
   @IsString() @MaxLength(160)
