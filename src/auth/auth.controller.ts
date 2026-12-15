@@ -130,9 +130,33 @@ export class AuthController {
   }
 
   private accessContext(request: Request) {
+    const forwardedFor = request.headers['x-forwarded-for'];
+    const xRealIp = request.headers['x-real-ip'];
+    const cloudflareIp = request.headers['cf-connecting-ip'];
+    const headerIp = Array.isArray(cloudflareIp)
+      ? cloudflareIp[0]
+      : Array.isArray(xRealIp)
+        ? xRealIp[0]
+        : cloudflareIp ?? xRealIp;
+
+    let ipAddress = typeof headerIp === 'string' && headerIp.trim()
+      ? headerIp
+      : typeof forwardedFor === 'string' && forwardedFor.trim()
+        ? forwardedFor.split(',')[0]
+        : Array.isArray(forwardedFor)
+          ? forwardedFor[0]
+          : request.ip;
+
+    ipAddress = ipAddress
+      ?.replace(/^"|"$/g, '')
+      .replace(/^\[|\]$/g, '')
+      .trim()
+      .slice(0, 45);
+
+    const userAgent = request.get('user-agent')?.trim();
     return {
-      ipAddress: request.ip,
-      userAgent: request.get('user-agent') ?? undefined,
+      ipAddress: ipAddress || undefined,
+      userAgent: userAgent ? userAgent.slice(0, 512) : undefined,
     };
   }
 }
