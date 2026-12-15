@@ -15,6 +15,7 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate:dev": "prisma migrate dev",
     "prisma:migrate:deploy": "prisma migrate deploy",
+    "catalog:import-user-products": "node prisma/import-user-products.cjs",
     "admin:set-password": "ts-node prisma/admin.ts",
     "prisma:studio": "prisma studio",
     "test": "jest",

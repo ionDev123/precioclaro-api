@@ -39,6 +39,24 @@ Backend independiente construido con NestJS, Prisma y PostgreSQL. Este proyecto 
 
 La API escucha en `http://127.0.0.1:3001` por defecto. El frontend se ejecuta por separado desde `../precioclaro-web` con `pnpm dev` y usa el proxy `/api`.
 
+### Importar el catálogo inicial proporcionado
+
+El importador `prisma/import-user-products.cjs` incluye los 45 productos sin imágenes, calcula el margen y crea las categorías/proveedores faltantes con contacto pendiente. Por seguridad, la primera ejecución es solo una vista previa; no modifica la base:
+
+```bash
+node prisma/import-user-products.cjs
+```
+
+Después de revisar los conteos de productos duplicados y catálogos faltantes, aplica la carga con:
+
+```bash
+node prisma/import-user-products.cjs --apply
+```
+
+En Render, abre el Shell del servicio API después de que se despliegue una imagen que incluya el importador, ejecuta primero `node prisma/import-user-products.cjs` y revisa el resumen; luego ejecuta `node prisma/import-user-products.cjs --apply` para escribir.
+
+El proceso es idempotente: productos con código ya existente (o mismo nombre/proveedor si no tienen código) se omiten. Los registros nuevos se crean sin imagen. Los proveedores nuevos reciben teléfono/dirección pendientes y un email de dominio reservado `.invalid` para que se completen después. Como el texto original no delimita con certeza stock y stock mínimo, los productos se crean con ambas cantidades en `0` y estado de stock bajo hasta que se carguen existencias reales. La aplicación inicializa/incrementa la revisión de `AppState` para que sesiones web antiguas detecten el cambio, y registra un evento de auditoría cuando hubo altas. Revísalos en la interfaz antes de operar inventario.
+
 Para levantar una demostración integrada con Docker Compose (PostgreSQL, migración, API, Mailpit y frontend), define variables locales propias y ejecuta:
 
 ```bash

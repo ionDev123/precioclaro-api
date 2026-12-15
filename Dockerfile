@@ -22,6 +22,7 @@ COPY --from=build --chown=app:app /app/node_modules ./node_modules
 COPY --from=build --chown=app:app /app/dist ./dist
 COPY --from=build --chown=app:app /app/prisma/schema.prisma ./prisma/schema.prisma
 COPY --from=build --chown=app:app /app/prisma/migrations ./prisma/migrations
+COPY --from=build --chown=app:app /app/prisma/import-user-products.cjs ./prisma/import-user-products.cjs
 RUN pnpm prune --prod && chown -R app:app /app
 USER app
 EXPOSE 3001
