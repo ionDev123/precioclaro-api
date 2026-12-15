@@ -1,6 +1,7 @@
 {
   "name": "precioclaro-api",
   "version": "1.0.0",
+  "packageManager": "pnpm@12.3.4",
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
